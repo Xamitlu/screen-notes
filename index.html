@@ -921,7 +921,7 @@ function EntryView(e){
     <div>
       <div class="section-label">Cast</div>
       <ul class="cast-list">${e.cast.map(c=>
-        `<li><span class="actor">${nameLink(c.name)}</span>${
+        `<li><span class="actor">${actorLinks(c)}</span>${
           c.character?`<span class="char">${escapeHtml(c.character)}</span>`:''}</li>`).join("")}</ul>
     </div>`:"";
 
@@ -1218,6 +1218,11 @@ function nameLink(name){
   name=String(name||"").trim();
   if(!name) return "";
   return `<a class="wikiname" data-name="${attr(name)}" href="${wikiSearchUrl(name)}" target="_blank" rel="noopener">${escapeHtml(name)}</a>`;
+}
+/* voice roles are stored as "Japanese actor/English actor": link each one */
+function actorLinks(c){
+  if(!/\(voice\)/i.test(c.character||'')) return nameLink(c.name);
+  return String(c.name||'').split('/').map(nameLink).filter(Boolean).join(' / ');
 }
 function peopleLinks(str){
   if(!str) return "";
