@@ -483,7 +483,7 @@ function requestToken(interactive){
       resolve(accessToken);
     };
     tokenClient.error_callback = (err)=>{ reject(new Error((err&&err.type)||'auth-failed')); };
-    try{ tokenClient.requestAccessToken({ prompt: interactive?'consent':'' }); }
+    try{ tokenClient.requestAccessToken({ prompt: '' }); /* consent only when Google needs it */ }
     catch(e){ reject(e); }
   });
 }
@@ -705,6 +705,8 @@ function go(name,id){ VIEW={name,id}; window.scrollTo(0,0); render(); }
    ============================================================ */
 function render(){
   const app=document.getElementById('app');
+  const act=document.activeElement;
+  const caret=(act&&act.id==='search-input')?[act.selectionStart,act.selectionEnd]:null;
   document.getElementById('masthead-meta').innerHTML =
     `${DATA.length} ${DATA.length===1?'entry':'entries'}<br>`+
     `<span style="cursor:pointer" onclick="go('lookup')">Have I seen it? →</span>`;
@@ -716,7 +718,7 @@ function render(){
   else if(VIEW.name==='form') app.innerHTML=FormView(VIEW.id?DATA.find(e=>e.id===VIEW.id):null, VIEW.prefill);
   else if(VIEW.name==='lookup') app.innerHTML=LookupView();
 
-  if(VIEW.name==='library'){ const s=document.getElementById('search-input'); if(s) s.value=SEARCH; }
+  if(VIEW.name==='library'){ const s=document.getElementById('search-input'); if(s){ s.value=SEARCH; if(caret){ s.focus(); s.setSelectionRange(caret[0],caret[1]); } } }
   if(VIEW.name==='lookup'){ const l=document.getElementById('lookup-input'); if(l){ l.value=LOOKUP_Q; l.focus(); } }
   updateSyncBar();
 }
@@ -731,7 +733,7 @@ function matchesSearch(e,q){
   return hay.includes(q);
 }
 
-function LibraryView(){
+function LibraryResults(){
   let list=DATA.filter(e=>matchesSearch(e,SEARCH))
                .filter(e=> FILTER_TYPE==="all"?true:e.type===FILTER_TYPE);
   const sorters={
@@ -746,33 +748,8 @@ function LibraryView(){
   };
   list=list.slice().sort(sorters[SORT]||sorters.added);
 
-  const controls=`
-    <div class="controls">
-      <div class="search">
-        <input id="search-input" type="text" placeholder="Search title, actor, director, franchise, genre…"
-               oninput="SEARCH=this.value;render()" autocomplete="off">
-      </div>
-      <select class="filter" onchange="FILTER_TYPE=this.value;render()">
-        <option value="all"${sel(FILTER_TYPE,'all')}>All</option>
-        <option value="movie"${sel(FILTER_TYPE,'movie')}>Films</option>
-        <option value="tv"${sel(FILTER_TYPE,'tv')}>Television</option>
-      </select>
-      <select class="filter" onchange="SORT=this.value;render()">
-        <option value="added"${sel(SORT,'added')}>Recently added</option>
-        <option value="title"${sel(SORT,'title')}>Title A–Z</option>
-        <option value="year"${sel(SORT,'year')}>Year</option>
-        <option value="rating"${sel(SORT,'rating')}>Rating</option>
-        <option value="seen"${sel(SORT,'seen')}>Recently seen</option>
-        <option value="budget"${sel(SORT,'budget')}>Budget (high → low)</option>
-        <option value="boxoffice"${sel(SORT,'boxoffice')}>Box office (high → low)</option>
-        <option value="return"${sel(SORT,'return')}>Return (gross ÷ budget)</option>
-      </select>
-      <button class="btn" onclick="go('lookup')">Have I seen it?</button>
-      <button class="btn btn-primary" onclick="go('form')">＋ New entry</button>
-    </div>`;
-
   if(DATA.length===0){
-    return controls+`
+    return `
       <div class="empty">
         <h2>The journal is empty.</h2>
         <p>Every film you study starts as a blank page. Add the first one.</p>
@@ -780,10 +757,9 @@ function LibraryView(){
       </div>`;
   }
   if(list.length===0){
-    return controls+`<div class="empty"><h2>Nothing matches.</h2>
+    return `<div class="empty"><h2>Nothing matches.</h2>
       <p>No entry fits “${escapeHtml(SEARCH)}”. Try a different name or clear the search.</p></div>`;
   }
-
   const rows=list.map(e=>{
     const dir=e.director?`<span class="dir">Dir. ${escapeHtml(e.director)}</span>`:"";
     const gen=(e.genres||[]).slice(0,3).join(" · ");
@@ -813,9 +789,40 @@ function LibraryView(){
       </li>`;
   }).join("");
 
-  return controls+
-    `<div class="count-line">${list.length} ${list.length===1?'entry':'entries'}</div>
+  return `<div class="count-line">${list.length} ${list.length===1?'entry':'entries'}</div>
      <ul class="index">${rows}</ul>`;
+}
+
+function LibraryView(){
+  const controls=`
+    <div class="controls">
+      <div class="search">
+        <input id="search-input" type="text" placeholder="Search title, actor, director, franchise, genre…"
+               oninput="SEARCH=this.value;renderResults()" autocomplete="off">
+      </div>
+      <select class="filter" onchange="FILTER_TYPE=this.value;render()">
+        <option value="all"${sel(FILTER_TYPE,'all')}>All</option>
+        <option value="movie"${sel(FILTER_TYPE,'movie')}>Films</option>
+        <option value="tv"${sel(FILTER_TYPE,'tv')}>Television</option>
+      </select>
+      <select class="filter" onchange="SORT=this.value;render()">
+        <option value="added"${sel(SORT,'added')}>Recently added</option>
+        <option value="title"${sel(SORT,'title')}>Title A–Z</option>
+        <option value="year"${sel(SORT,'year')}>Year</option>
+        <option value="rating"${sel(SORT,'rating')}>Rating</option>
+        <option value="seen"${sel(SORT,'seen')}>Recently seen</option>
+        <option value="budget"${sel(SORT,'budget')}>Budget (high → low)</option>
+        <option value="boxoffice"${sel(SORT,'boxoffice')}>Box office (high → low)</option>
+        <option value="return"${sel(SORT,'return')}>Return (gross ÷ budget)</option>
+      </select>
+      <button class="btn" onclick="go('lookup')">Have I seen it?</button>
+      <button class="btn btn-primary" onclick="go('form')">＋ New entry</button>
+    </div>`;
+  return controls+`<div id="results">${LibraryResults()}</div>`;
+}
+function renderResults(){
+  const r=document.getElementById('results');
+  if(r) r.innerHTML=LibraryResults();
 }
 
 /* ---------- lookup / "have I seen it?" ---------- */
@@ -1039,7 +1046,7 @@ function FormView(e, prefill){
     </div>
 
     <div class="grid2">
-      <div class="field"><label>Country</label>
+      <div class="field"><label>Country <span class="hint">where it was produced</span></label>
         <input id="f-country" value="${attr(v('country'))}" placeholder="USA"></div>
       <div class="field"><label>Language</label>
         <input id="f-language" value="${attr(v('language'))}" placeholder="English"></div>
@@ -1062,7 +1069,7 @@ function FormView(e, prefill){
     <div class="field">
       <div class="cast-head">
         <label>Cast <span class="hint">— one per line: Name — Character</span></label>
-        <button type="button" class="btn dub-btn" onclick="animeDubCast()">⤓ JP + EN dub cast</button>
+        <button type="button" class="btn dub-btn" onclick="wikiDubCast()">⤓ Dub cast from Wikipedia</button>
       </div>
       <textarea id="f-cast" rows="4" placeholder="Jack Nicholson — J.J. Gittes&#10;Faye Dunaway — Evelyn Mulwray">${escapeHtml(castText)}</textarea>
       <div id="dub-status" class="dub-status"></div>
@@ -1378,6 +1385,9 @@ async function tmdbTvDirectors(id){
   dirs.sort((a,b)=>b.eps-a.eps);
   return dirs;
 }
+function countryName(code){
+  try{ return new Intl.DisplayNames(['en'],{type:'region'}).of(code)||code; }catch(e){ return code; }
+}
 function applyTmdb(d,isTv){
   const set=(id,val)=>{ const el=document.getElementById(id); if(el&&val!=null&&val!=='') el.value=val; };
   const setMoney=(id,n)=>{ const el=document.getElementById(id); if(el&&n) el.value=fmtMoney(n).replace('$',''); };
@@ -1396,8 +1406,9 @@ function applyTmdb(d,isTv){
     setMoney('f-budget',d.budget);
     setMoney('f-boxoffice',d.revenue);
   }
-  const country=(d.production_countries&&d.production_countries[0]&&d.production_countries[0].name)
-    ||(d.origin_country&&d.origin_country[0])||"";
+  let countries=names(d.production_countries);
+  if(!countries.length) countries=(d.origin_country||[]).map(countryName);
+  const country=uniq(countries).join(', ');
   set('f-country',country);
   const lang=(d.spoken_languages&&d.spoken_languages[0]&&(d.spoken_languages[0].english_name||d.spoken_languages[0].name))||"";
   set('f-language',lang);
@@ -1425,78 +1436,151 @@ function applyTmdb(d,isTv){
   if(castLines.length){ const el=document.getElementById('f-cast'); if(el) el.value=castLines.join('\n'); }
 }
 
-/* ---------- anime dub cast (Jikan / MyAnimeList) ---------- */
+/* ---------- JP + EN dub cast (Wikipedia) ---------- */
 function dubStatus(msg,kind){
   const el=document.getElementById('dub-status');
   if(el){ el.textContent=msg||""; el.className='dub-status'+(kind?' '+kind:''); }
 }
-function flipName(n){
-  n=(n||"").trim();
-  if(n.includes(', ')){ const i=n.indexOf(', '); return (n.slice(i+2)+' '+n.slice(0,i)).trim(); }
-  return n;
+async function wikiApi(params){
+  const usp=new URLSearchParams(Object.assign({format:'json',formatversion:'2',origin:'*'},params));
+  const res=await fetch('https://en.wikipedia.org/w/api.php?'+usp.toString());
+  if(!res.ok) throw new Error('http '+res.status);
+  return await res.json();
 }
-async function jikanGet(url,tries=3){
-  let wait=1200;
-  for(let attempt=1;;attempt++){
-    let res;
-    try{ res=await fetch(url); }
-    catch(netErr){ const e=new Error('network'); e.kind='network'; throw e; }
-    if(res.ok) return res;
-    if((res.status===429||res.status>=500)&&attempt<tries){
-      dubStatus(`Anime database is busy — retrying (${attempt}/${tries-1})…`);
-      await new Promise(r=>setTimeout(r,wait)); wait=Math.round(wait*1.8); continue;
+const cleanText = s => String(s||'').replace(/\[[^\]]*\]/g,'').replace(/\s+/g,' ').trim();
+const bareName  = s => cleanText(s).replace(/\s*\(.*$/,'').trim();
+
+/* tables with Japanese and English voice actor columns */
+function castFromTables(doc){
+  const out=[];
+  for(const table of doc.querySelectorAll('table')){
+    const grid=[], allHead=[];
+    Array.from(table.rows).forEach((tr,r)=>{
+      grid[r]=grid[r]||[];
+      allHead[r]=Array.from(tr.cells).every(c=>c.tagName==='TH');
+      let col=0;
+      for(const cell of tr.cells){
+        while(grid[r][col]!==undefined) col++;
+        for(let y=0;y<(cell.rowSpan||1);y++){
+          grid[r+y]=grid[r+y]||[];
+          for(let x=0;x<(cell.colSpan||1);x++) grid[r+y][col+x]=cell;
+        }
+        col+=cell.colSpan||1;
+      }
+    });
+    let h=0; while(h<allHead.length&&allHead[h]) h++;
+    if(!h||h>=grid.length) continue;
+    const width=Math.max(...grid.map(row=>row.length));
+    const labels=[];
+    for(let c=0;c<width;c++){
+      const parts=[];
+      for(let r=0;r<h;r++){ const cell=grid[r][c]; if(cell) parts.push(cleanText(cell.textContent)); }
+      labels[c]=[...new Set(parts)].join(' ').toLowerCase();
     }
-    const e=new Error('http '+res.status);
-    e.kind=res.status===429?'rate':(res.status>=500?'server':'http'); e.status=res.status; throw e;
+    const isChar=l=>/character|role|\bname\b/.test(l);
+    const voiceCol=lang=>{
+      let i=labels.findIndex(l=>l.includes(lang)&&/voice|actor|cast|dub/.test(l));
+      if(i<0) i=labels.findIndex(l=>l.includes(lang)&&!isChar(l));
+      return i;
+    };
+    const jp=voiceCol('japanese'), en=voiceCol('english');
+    if(jp<0||en<0||jp===en) continue;
+    let who=labels.findIndex((l,i)=>i!==jp&&i!==en&&isChar(l)&&l.includes('english'));
+    if(who<0) who=labels.findIndex((l,i)=>i!==jp&&i!==en&&isChar(l));
+    if(who<0) who=0;
+    if(who===jp||who===en) continue;
+    for(let r=h;r<grid.length;r++){
+      const get=c=>{
+        const cell=grid[r]&&grid[r][c]; if(!cell) return '';
+        const first=cell.innerHTML.split(/<br\s*\/?>|<\/li>|<\/p>/i)[0];
+        const t=document.createElement('template'); t.innerHTML=first;
+        const v=bareName(t.content.textContent);
+        return /^([-–—]|n\/a|tba)?$/i.test(v)?'':v;
+      };
+      if(grid[r][jp]===grid[r][en]) continue;   // a divider row spanning both columns
+      const row={character:get(who), jp:get(jp), en:get(en)};
+      if(row.character&&(row.jp||row.en)) out.push(row);
+    }
+    if(out.length) break;
   }
+  return out;
 }
-async function animeDubCast(){
+
+/* character lists written as "Voiced by: A (Japanese); B (English)" */
+function castFromVoicedBy(doc){
+  const out=[], seen=new Set();
+  let heading='';
+  for(const el of doc.querySelectorAll('h2,h3,h4,h5,dt,dd,p,li')){
+    if(/^(H\d|DT)$/.test(el.tagName)){ heading=bareName(el.textContent); continue; }
+    const copy=el.cloneNode(true);
+    copy.querySelectorAll('ul,ol,dl,sup').forEach(n=>n.remove());
+    copy.querySelectorAll('br').forEach(n=>n.replaceWith('; '));
+    const text=cleanText(copy.textContent);
+    const m=text.match(/voiced by\s*:\s*(.+)/i);
+    if(!m) continue;
+    const body=m[1].split(/portrayed by/i)[0];
+    const pick=lang=>{
+      for(const seg of body.split(';')){
+        const after=seg.match(new RegExp('^\\s*'+lang+'\\s*:\\s*(.+)','i'));
+        if(after) return bareName(after[1].split(',')[0]);
+        const tag=seg.match(new RegExp('\\([^)]*'+lang+'[^)]*\\)','i'));
+        if(tag){
+          const before=seg.slice(0,tag.index).split(/\)\s*,/).pop();
+          return bareName(before.replace(/^\s*,/,''));
+        }
+      }
+      return '';
+    };
+    const lead=bareName(text.slice(0,m.index).replace(/[:;–—-]\s*$/,''));
+    const row={character:(lead&&lead.length<60)?lead:heading, jp:pick('Japanese'), en:pick('English')};
+    if(row.character&&(row.jp||row.en)&&!seen.has(row.character)){ seen.add(row.character); out.push(row); }
+  }
+  return out;
+}
+
+async function wikiDubCast(){
   const title=((document.getElementById('f-title')||{}).value||"").trim();
   const year=((document.getElementById('f-year')||{}).value||"").trim();
   if(!title){ dubStatus('Type the title first, then fetch the dub cast.','warn'); return; }
-  dubStatus('Searching the anime database…');
+  dubStatus('Searching Wikipedia…');
+  const key=s=>String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'');
+  const want=key(title);
+  if(!want){ dubStatus('Use the English or romanized title for the Wikipedia search.','warn'); return; }
   try{
-    const sRes=await jikanGet(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(title)}&limit=6`);
-    const list=((await sRes.json()).data)||[];
-    if(!list.length){ dubStatus('No anime match — check the title, or enter cast by hand.','warn'); return; }
-    let hit=list[0];
-    if(year){
-      const byYear=list.find(a=>a.aired&&a.aired.from&&String(a.aired.from).slice(0,4)===String(year));
-      if(byYear) hit=byYear;
+    const search=async q=>(((await wikiApi({action:'query',list:'search',srsearch:q,srlimit:'8'})).query||{}).search||[]).map(r=>r.title);
+    const found=[...await search(`List of ${title} characters`), ...await search(`${title} ${year} anime`), ...await search(title)];
+    const score=t=>{
+      const base=key(t.replace(/\s*\(.*\)$/,''));
+      if(base===key(`List of ${title} characters`)) return 4;
+      if(base===want) return (year&&t.includes(year))?3:2;
+      if(base.includes(want)) return 1;
+      return 0;
+    };
+    const pages=[...new Set(found)].filter(t=>score(t)>0).sort((a,b)=>score(b)-score(a)).slice(0,5);
+    for(const page of pages){
+      dubStatus(`Reading “${page}”…`);
+      const d=await wikiApi({action:'parse',page,prop:'text',redirects:'1'});
+      if(!d.parse) continue;
+      const doc=new DOMParser().parseFromString(d.parse.text,'text/html');
+      doc.querySelectorAll('sup,style,.mw-editsection,.navbox').forEach(n=>n.remove());
+      let rows=castFromTables(doc);
+      if(!rows.length) rows=castFromVoicedBy(doc);
+      if(!rows.length) continue;
+      rows=rows.slice(0,14);
+      const lines=rows.map(r=>`${[r.jp,r.en].filter(Boolean).join('/')} — ${r.character} (voice)`);
+      const box=document.getElementById('f-cast');
+      if(!box) return;
+      if(box.value.trim()&&!confirm(`Replace the current cast with ${lines.length} roles from the Wikipedia page “${page}”?`)){
+        dubStatus('Kept your current cast.'); return;
+      }
+      box.value=lines.join('\n');
+      const dubbed=rows.filter(r=>r.jp&&r.en).length;
+      dubStatus(`Filled ${lines.length} roles from “${page}”, ${dubbed} with both Japanese and English actors. Check them before saving.`,'ok');
+      return;
     }
-    dubStatus(`Found “${hit.title}” — loading voice cast…`);
-    await new Promise(r=>setTimeout(r,1000));
-    const cRes=await jikanGet(`https://api.jikan.moe/v4/anime/${hit.mal_id}/characters`);
-    let chars=((await cRes.json()).data)||[];
-    if(!chars.length){ dubStatus('That title has no character data on file.','warn'); return; }
-    chars=chars.slice().sort((a,b)=>(a.role==='Main'?0:1)-(b.role==='Main'?0:1));
-    const lines=[];
-    for(const c of chars){
-      const charName=flipName(c.character&&c.character.name);
-      const vas=c.voice_actors||[];
-      const jp=vas.find(v=>v.language==='Japanese');
-      const en=vas.find(v=>v.language==='English');
-      const jpN=jp?flipName(jp.person.name):"";
-      const enN=en?flipName(en.person.name):"";
-      let who;
-      if(jpN&&enN) who=`${jpN}/${enN}`;
-      else if(jpN) who=jpN;
-      else if(enN) who=enN;
-      else continue;
-      if(charName) lines.push(`${who} — ${charName} (voice)`);
-      if(lines.length>=14) break;
-    }
-    if(!lines.length){ dubStatus('Found the title but no usable voice-actor data.','warn'); return; }
-    document.getElementById('f-cast').value=lines.join('\n');
-    const dubbed=lines.filter(l=>l.includes('/')).length;
-    dubStatus(dubbed
-      ?`Filled ${lines.length} roles — ${dubbed} with an English dub actor paired in.`
-      :`Filled ${lines.length} roles. No English dub is listed for this title yet.`,'ok');
+    dubStatus('Couldn’t find a readable JP/EN cast on Wikipedia for this title. Enter it by hand.','warn');
   }catch(e){
-    if(e.kind==='rate') dubStatus('The anime database is rate-limiting us — wait ~15 seconds, then try again.','warn');
-    else if(e.kind==='server') dubStatus('The anime database is having server trouble right now. Try again in a moment.','warn');
-    else if(e.kind==='http') dubStatus(`The anime database returned an error (status ${e.status}). Try again, or enter cast by hand.`,'warn');
-    else dubStatus('Couldn’t reach the anime database — check your internet connection. (Opening the page as a local file can also block it.) Enter cast manually if needed.','warn');
+    dubStatus('Couldn’t reach Wikipedia. Check your connection and try again.','warn');
   }
 }
 
